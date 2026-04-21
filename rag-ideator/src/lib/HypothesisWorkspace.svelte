@@ -461,7 +461,7 @@
                             <div class="flex-grow flex flex-col w-full">
                                 <div class="flex justify-between items-start mb-2">
                                     <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider {hyp.source === 'user' ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20' : 'bg-purple-500/10 text-purple-400 border border-purple-500/20'}">
-                                        {hyp.source || 'Unknown'}
+                                        {hyp.source || 'Unknown'} 
                                     </span>
                                 </div>
 
@@ -481,7 +481,8 @@
                                         <button onclick={() => editingItem = null} class="text-xs bg-slate-800 text-slate-300 px-3 py-1.5 rounded font-bold hover:bg-slate-700 transition-colors">Cancel</button>
                                     </div>
                                 {:else}
-                                    <p class="text-slate-200 leading-relaxed text-sm md:text-base pr-4">{hyp.hypothesis_text}</p>
+                                    <p class="whitespace-pre-wrap text-slate-200 leading-relaxed text-sm md:text-base pr-4">{hyp.hypothesis_text}</p>
+                                    
                                 {/if}
                             </div>
 

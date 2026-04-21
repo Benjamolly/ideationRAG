@@ -415,7 +415,7 @@
                                         <button onclick={() => editingItem = null} class="text-xs bg-slate-800 text-slate-300 px-3 py-1.5 rounded font-bold hover:bg-slate-700">Cancel</button>
                                     </div>
                                 {:else}
-                                    <p class="text-slate-200 leading-relaxed text-sm md:text-base pr-4">{idea.idea_text}</p>
+                                    <p class="whitespace-pre-wrap text-slate-200 leading-relaxed text-sm md:text-base pr-4">{idea.idea_text}</p>
                                 {/if}
                             </div>
                            

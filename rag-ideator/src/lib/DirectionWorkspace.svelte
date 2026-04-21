@@ -409,7 +409,7 @@
                                         <button onclick={() => editingItem = null} class="text-xs bg-slate-800 text-slate-300 px-3 py-1.5 rounded font-bold hover:bg-slate-700">Cancel</button>
                                     </div>
                                 {:else}
-                                    <p class="text-slate-200 leading-relaxed text-sm md:text-base pr-4">{dir.title}</p>
+                                    <p class="whitespace-pre-wrap text-slate-200 leading-relaxed text-sm md:text-base pr-4">{dir.title}</p>
                                 {/if}
                             </div>
                             <div class="flex flex-row md:flex-col gap-2 w-full md:w-48 mt-4 md:mt-0 pt-4 md:pt-0 border-t border-slate-800 md:border-none shrink-0">

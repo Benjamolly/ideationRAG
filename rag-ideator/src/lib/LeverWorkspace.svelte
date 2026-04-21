@@ -236,7 +236,7 @@
                                     </div>
                                 {:else}
                                     <div class="flex justify-between items-start">
-                                        <p class="text-slate-200 leading-relaxed font-medium pr-4 text-base">{lev.lever}</p>
+                                        <p class="whitespace-pre-wrap text-slate-200 leading-relaxed font-medium pr-4 text-base">{lev.lever}</p>
                                        
                                         <div class="flex items-center gap-2 opacity-100 md:opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
                                             <button onclick={() => startEditing(lev)} class="text-slate-400 hover:text-teal-400 p-1.5 rounded hover:bg-slate-800 transition-colors" title="Edit Lever">
