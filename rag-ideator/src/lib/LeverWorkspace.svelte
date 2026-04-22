@@ -1,26 +1,29 @@
 <script>
-    import { env } from '$env/dynamic/public';
     import { supabase } from '$lib/supabaseClient';
     import { onMount } from 'svelte';
    
     let { sessionId, onEndSession, onLeverSelected } = $props();
 
+    // Core State
     let savedLevers = $state([]);
     let problemName = $state('Loading problem context...');
     let productArea = $state('');
 
+    // Svelte 5 Derived State: Automatically keeps the UI sorted by priority!
+    let sortedLevers = $derived([...savedLevers].sort((a, b) => a.priority - b.priority));
+
     // Editing State
     let editingItem = $state(null);  
     let editString = $state('');    
+    let editPriority = $state(2);
 
-    let manualText = $state('');
-    let isSavingManual = $state(false);
-    let isGenerating = $state(false);
-    let aiGeneratedItems = $state([]);
-    let isSavingAI = $state(false);
-    let generationError = $state('');
+    // New Lever Form State
+    let newLeverText = $state('');
+    let newPriority = $state(2); // Default to Medium
+    let isSaving = $state(false);
 
     onMount(async () => {
+        // Fetch Context
         const { data: sessionData } = await supabase
             .from('sessions')
             .select('problem_area, product_area')
@@ -39,94 +42,58 @@
         const { data: levData } = await supabase
             .from('session_levers')
             .select('*')
-            .eq('session_id', sessionId)
-            .order('created_at', { ascending: false });
+            .eq('session_id', sessionId);
            
-        if (levData) {
-            savedLevers = levData;
-        } else {
-            savedLevers = [];
-        }
+        if (levData) savedLevers = levData;
+        else savedLevers = [];
     }
 
-    async function generateAILevers() {
-        isGenerating = true;
-        generationError = '';
-        aiGeneratedItems = [];
-       
-        const payload = { session_id: sessionId };
+    // --- DIRECT CRUD ACTIONS ---
+
+    async function saveLever() {
+        if (!newLeverText.trim()) return;
+        isSaving = true;
 
         try {
-            const response = await fetch(String(env.PUBLIC_N8N_LEVER_GENERATE), {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
+            const { error } = await supabase
+                .from('session_levers')
+                .insert([{
+                    session_id: sessionId,
+                    lever: newLeverText,
+                    priority: newPriority,
+                }]);
 
-            if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
-            const rawData = await response.json();
-            const data = Array.isArray(rawData) ? rawData[0] : rawData;
-            const rawOutput = data?.output || "";
+            if (error) throw error;
+
+            newLeverText = '';
+            newPriority = 2;
            
-            if (rawOutput) {
-                aiGeneratedItems = rawOutput.split('###').map(item => item.trim()).filter(item => item.length > 0);
-            } else {
-                generationError = "AI generated text not found.";
-            }
-        } catch (error) {
-            console.error("AI Generation Error:", error);
-            generationError = "Failed to communicate with the AI Brain.";
-        } finally {
-            isGenerating = false;
-        }
-    }
-
-    async function saveLever(textToSave, isManual, itemIndex = null) {
-        if (isManual) isSavingManual = true;
-        else isSavingAI = true;
-
-        const payload = {
-            step: "lever",
-            session_id: sessionId,
-            item_text: textToSave,
-            source: isManual ? 'user' : 'generated',
-            selected: true
-        };
-
-        try {
-            const response = await fetch(String(env.PUBLIC_N8N_ADD_ITEM), {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-
-            if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
-
-            if (isManual) manualText = '';
-            else if (itemIndex !== null) {
-                aiGeneratedItems = aiGeneratedItems.filter((_, i) => i !== itemIndex);
-            }
-           
+            // Refresh list to trigger the reactive sort
             await fetchSavedLevers();
         } catch (error) {
             console.error("Save Error:", error);
             alert("Failed to save the lever.");
         } finally {
-            isSavingManual = false;
-            isSavingAI = false;
+            isSaving = false;
         }
     }
 
-    // --- CRUD ACTIONS ---
     function startEditing(lev) {
         editingItem = lev.id;
         editString = lev.lever;
+        editPriority = lev.priority || 2; // Fallback to 2 if legacy data has no priority
     }
 
     async function updateLever(id) {
         if (!editString.trim()) return;
         try {
-            await supabase.from('session_levers').update({ lever: editString }).eq('id', id);
+            const { error } = await supabase
+                .from('session_levers')
+                .update({ lever: editString, priority: editPriority })
+                .eq('id', id);
+               
+            if (error) throw error;
+           
             editingItem = null;
             await fetchSavedLevers();
         } catch (error) {
@@ -136,9 +103,14 @@
     }
 
     async function deleteLever(id) {
-        if (!confirm("Are you sure you want to delete this lever? This may break downstream items.")) return;
+        if (!confirm("Are you sure you want to delete this lever? This may break downstream hypotheses.")) return;
         try {
-            await supabase.from('session_levers').delete().eq('id', id);
+            const { error } = await supabase
+                .from('session_levers')
+                .delete()
+                .eq('id', id);
+               
+            if (error) throw error;
             await fetchSavedLevers();
         } catch (error) {
             console.error("Delete Error:", error);
@@ -154,7 +126,7 @@
             <button onclick={onEndSession} class="text-sm font-bold text-slate-400 hover:text-teal-400 transition-colors flex items-center gap-1 mb-4">
                 &larr; Back to Hub
             </button>
-            <h2 class="text-3xl font-bold text-teal-300 mb-2">Identify Behavioral Levers</h2>
+            <h2 class="text-3xl font-bold text-teal-300 mb-2">Identify Strategic Levers</h2>
            
             <div class="bg-slate-950 border border-slate-800 p-5 rounded-xl mt-4 max-w-4xl w-full shadow-inner flex flex-col md:flex-row gap-4">
                 <div class="flex-1">
@@ -170,96 +142,85 @@
     </div>
 
     <div class="bg-slate-950 p-6 rounded-xl border border-slate-800 mb-8 shadow-sm">
-        <label for="manualText" class="block text-sm font-bold text-slate-300 mb-3">Add a Lever</label>
-        <textarea id="manualText" bind:value={manualText} rows="2" placeholder="e.g., Social Proof - showing how many others bought..." class="w-full bg-slate-900 text-white placeholder-slate-600 rounded-lg border-slate-700 shadow-sm focus:border-teal-400 py-3 px-4 mb-4"></textarea>
+        <label for="newLeverText" class="block text-sm font-bold text-slate-300 mb-3">Add a Lever</label>
        
-        <div class="flex flex-col sm:flex-row justify-between items-center gap-4">
-            <button onclick={generateAILevers} disabled={isGenerating} class="w-full sm:w-auto text-teal-400 hover:text-teal-300 disabled:opacity-50 text-sm font-bold flex items-center justify-center gap-2 py-2 px-4 rounded-lg hover:bg-slate-900">
-                {#if isGenerating}
-                    <svg class="animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
-                    Extracting Signals...
-                {:else}
-                    ✨ Suggest AI Levers
-                {/if}
-            </button>
-            <button onclick={() => saveLever(manualText, true)} disabled={isSavingManual || !manualText} class="w-full sm:w-auto bg-slate-800 hover:bg-slate-700 text-teal-400 border border-slate-600 disabled:opacity-50 font-bold py-3 px-8 rounded-lg shadow-sm">
-                {isSavingManual ? 'Saving...' : 'Save Lever'}
+        <div class="flex flex-col md:flex-row gap-4 mb-4">
+            <div class="flex-grow">
+                <textarea id="newLeverText" bind:value={newLeverText} rows="2" placeholder="e.g., Increase Trust & Credibility..." class="w-full bg-slate-900 text-white placeholder-slate-600 rounded-lg border border-slate-700 shadow-sm focus:border-teal-400 focus:ring-1 focus:ring-teal-400 py-3 px-4 outline-none transition-all"></textarea>
+            </div>
+            <div class="w-full md:w-40 shrink-0">
+                <select bind:value={newPriority} class="w-full bg-slate-900 text-slate-300 rounded-lg border border-slate-700 py-3 px-4 focus:border-teal-400 outline-none h-full cursor-pointer">
+                    <option value={1}>P1 - High</option>
+                    <option value={2}>P2 - Medium</option>
+                    <option value={3}>P3 - Low</option>
+                </select>
+            </div>
+        </div>
+       
+        <div class="flex justify-end">
+            <button onclick={saveLever} disabled={isSaving || !newLeverText.trim()} class="w-full sm:w-auto bg-slate-800 hover:bg-slate-700 text-teal-400 border border-slate-600 disabled:opacity-50 font-bold py-3 px-8 rounded-lg shadow-sm transition-colors">
+                {isSaving ? 'Saving...' : 'Save Lever'}
             </button>
         </div>
-        {#if generationError}
-            <p class="text-red-400 mt-4 text-sm font-semibold">{generationError}</p>
-        {/if}
     </div>
-
-    {#if aiGeneratedItems.length > 0}
-        <div class="mb-12 bg-slate-900/50 p-6 rounded-xl border border-slate-800/50">
-            <p class="text-sm font-bold text-teal-400 flex items-center gap-2 border-b border-slate-800 pb-3 mb-6">
-                <span>✨</span> AI Proposals (Edit before saving)
-            </p>
-            <div class="space-y-6">
-                {#each aiGeneratedItems as item, index}
-                    <div class="bg-slate-900 border border-slate-700 p-4 rounded-xl shadow-md relative transition-all">
-                        <textarea bind:value={aiGeneratedItems[index]} rows="2" class="w-full bg-slate-950 text-teal-50 rounded-lg border-teal-500/30 focus:border-teal-400 py-3 px-4 mb-4 font-medium"></textarea>
-                       
-                        <div class="flex justify-end gap-3">
-                            <button onclick={() => aiGeneratedItems = aiGeneratedItems.filter((_, i) => i !== index)} class="bg-transparent hover:bg-red-500/10 text-slate-400 hover:text-red-400 border border-slate-700 font-semibold py-2 px-4 rounded-lg text-sm">Discard</button>
-                            <button onclick={() => saveLever(aiGeneratedItems[index], false, index)} class="bg-teal-600 hover:bg-teal-500 text-white font-bold py-2 px-6 rounded-lg text-sm">Accept & Save</button>
-                        </div>
-                    </div>
-                {/each}
-            </div>
-            <div class="flex justify-center mt-6 pt-4 border-t border-slate-800/50">
-                 <button onclick={() => aiGeneratedItems = []} class="text-slate-500 hover:text-slate-300 text-sm font-medium">Clear AI suggestions</button>
-            </div>
-        </div>
-    {/if}
 
     <div>
         <h3 class="text-xl font-bold text-slate-300 mb-6 border-b border-slate-800 pb-2">Identified Levers</h3>
-        {#if savedLevers.length === 0}
+        {#if sortedLevers.length === 0}
             <div class="p-8 rounded-xl border border-slate-800 border-dashed text-center">
                 <p class="text-slate-500">No levers identified yet.</p>
             </div>
         {:else}
             <div class="grid grid-cols-1 gap-4">
-                {#each savedLevers as lev}
+                {#each sortedLevers as lev}
                     <div class="bg-slate-950 rounded-xl border border-slate-700 shadow-md group transition-all duration-200 hover:border-teal-500/50">
                        
                         <div class="p-6 flex flex-col md:flex-row gap-4 items-start md:items-center">
                             <div class="flex-grow flex flex-col w-full">
                                
                                 {#if editingItem === lev.id}
-                                    <textarea bind:value={editString} rows="3" class="w-full bg-slate-900 text-white rounded-lg border-teal-500/50 py-2 px-3 mb-2 font-medium"></textarea>
+                                    <div class="flex flex-col sm:flex-row gap-2 mb-3">
+                                        <select bind:value={editPriority} class="bg-slate-900 text-slate-300 rounded border border-slate-700 p-2 text-sm outline-none focus:border-teal-400">
+                                            <option value={1}>P1 - High</option>
+                                            <option value={2}>P2 - Med</option>
+                                            <option value={3}>P3 - Low</option>
+                                        </select>
+                                        <textarea bind:value={editString} rows="2" class="w-full bg-slate-900 text-white rounded-lg border-teal-500/50 py-2 px-3 font-medium outline-none"></textarea>
+                                    </div>
                                     <div class="flex gap-2">
                                         <button onclick={() => updateLever(lev.id)} class="text-xs bg-teal-600 text-white px-4 py-2 rounded-lg font-bold hover:bg-teal-500 shadow-sm">Save</button>
                                         <button onclick={() => editingItem = null} class="text-xs bg-slate-800 text-slate-300 px-4 py-2 rounded-lg font-bold hover:bg-slate-700">Cancel</button>
                                     </div>
                                 {:else}
-                                    <div class="flex justify-between items-start">
-                                        <p class="whitespace-pre-wrap text-slate-200 leading-relaxed font-medium pr-4 text-base">{lev.lever}</p>
+                                    <div class="flex justify-between items-start gap-4">
+                                        <div class="flex items-start gap-4">
+                                            <span class="mt-0.5 shrink-0 inline-flex items-center justify-center px-2.5 py-1 rounded text-xs font-bold uppercase tracking-wider
+                                                {lev.priority === 1 ? 'bg-red-500/10 text-red-400 border border-red-500/20' :
+                                                 lev.priority === 2 ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20' :
+                                                 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'}">
+                                                P{lev.priority || 2}
+                                            </span>
+                                           
+                                            <p class="whitespace-pre-wrap text-slate-200 leading-relaxed font-medium text-base">{lev.lever}</p>
+                                        </div>
                                        
                                         <div class="flex items-center gap-2 opacity-100 md:opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
-                                            <button onclick={() => startEditing(lev)} class="text-slate-400 hover:text-teal-400 p-1.5 rounded hover:bg-slate-800 transition-colors" title="Edit Lever">
-                                                ✏️
+                                            <button onclick={() => startEditing(lev)} class="text-slate-400 hover:text-teal-400 text-sm font-bold px-2 py-1 rounded hover:bg-slate-800 transition-colors">
+                                                Edit
                                             </button>
-                                            <button onclick={() => deleteLever(lev.id)} class="text-slate-400 hover:text-red-400 p-1.5 rounded hover:bg-slate-800 transition-colors" title="Delete Lever">
-                                                🗑️
+                                            <button onclick={() => deleteLever(lev.id)} class="text-slate-400 hover:text-red-400 text-sm font-bold px-2 py-1 rounded hover:bg-slate-800 transition-colors">
+                                                Delete
                                             </button>
                                         </div>
                                     </div>
                                    
-                                    <div class="mt-3 flex items-center gap-2">
-                                        <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider {lev.source === 'user' ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20' : 'bg-purple-500/10 text-purple-400 border border-purple-500/20'}">
-                                            {lev.source || 'Unknown'}
-                                        </span>
-                                    </div>
                                 {/if}
 
                             </div>
                            
                             <div class="w-full md:w-auto mt-4 md:mt-0 pt-4 md:pt-0 border-t border-slate-800 md:border-none shrink-0">
                                 <button onclick={() => onLeverSelected(lev)} class="w-full bg-slate-800 hover:bg-slate-700 text-teal-400 border border-slate-600 hover:border-teal-500 py-3 px-6 rounded-lg font-bold text-sm shadow-sm transition-all whitespace-nowrap">
-                                    🔬 Hypotheses
+                                     Hypotheses &rarr;
                                 </button>
                             </div>
                         </div>
