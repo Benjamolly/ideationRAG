@@ -29,6 +29,9 @@
     let discardFeedbackText = $state('');
     let isSubmittingRejection = $state(false);
 
+     //idea count
+    let ideaCounts = $state({});
+
     onMount(async () => {
         const { data: sessionData } = await supabase
             .from('sessions')
@@ -75,6 +78,23 @@
             }));
         } else {
             savedDirections = dirData;
+        }
+        // 2. NEW: Fetch just the direction_ids from the ideas table to count them
+        const { data: ideaData } = await supabase
+            .from('ideas')
+            .select('direction_id')
+            .in('direction_id', dirIds)
+            .eq('selected',true);
+
+        if (ideaData) {
+            const counts = {};
+            // Loop through all directions and tally them up by hypothesis_id
+            ideaData.forEach(idea => {
+                if (idea.direction_id) {
+                    counts[idea.direction_id] = (counts[idea.direction_id] || 0) + 1;
+                }
+            });
+            ideaCounts = counts;
         }
     }
 
@@ -319,6 +339,18 @@
         </div>
     </div>
 
+    <div class="bg-teal-900/10 border border-teal-500/30 rounded-xl p-5 mb-8 flex gap-4 items-start shadow-sm">
+        <div class="mt-0.5 text-teal-400">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4"></path><path d="M12 8h.01"></path></svg>
+        </div>
+        <div>
+            <h4 class="text-teal-400 font-bold text-sm mb-1">How to write a Strategic Direction</h4>
+            <p class="text-slate-300 text-sm leading-relaxed">
+                A Lever is the broad, thematic area you want to attack to solve the problem (e.g., <strong>Trust</strong>, <strong>Friction</strong>, or <strong>Price Perception</strong>). It should not be a specific feature yet. Every Lever you define here will act as a container for your downstream Hypotheses.
+            </p>
+        </div>
+    </div>
+
     <div class="bg-slate-950 p-6 rounded-xl border border-slate-800 mb-8 shadow-sm">
         <label for="manualText" class="block text-sm font-bold text-slate-300 mb-3">Add a Direction</label>
         <textarea id="manualText" bind:value={manualText} rows="3" placeholder="e.g., Let's test a banner on the checkout page..." class="w-full bg-slate-900 text-white placeholder-slate-600 rounded-lg border-slate-700 shadow-sm focus:border-teal-400 py-3 px-4 mb-4"></textarea>
@@ -409,6 +441,10 @@
                                         <button onclick={() => editingItem = null} class="text-xs bg-slate-800 text-slate-300 px-3 py-1.5 rounded font-bold hover:bg-slate-700">Cancel</button>
                                     </div>
                                 {:else}
+                                    <div class="flex items-center gap-1.5 w-fit bg-slate-800/80 text-slate-400 px-2 py-1 rounded-md text-[11px] font-bold border border-slate-700">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+                                        {ideaCounts[dir.id] || 0} Ideas
+                                    </div> 
                                     <p class="whitespace-pre-wrap text-slate-200 leading-relaxed text-sm md:text-base pr-4">{dir.title}</p>
                                 {/if}
                             </div>

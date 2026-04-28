@@ -98,7 +98,7 @@
     }
 
     async function submitSession() {
-        if (!problemArea || !productArea || !behaviouralSignals) {
+        if (!problemArea || !productArea || !behaviouralSignals ) {
             alert("Please fill in all fields.");
             return;
         }
@@ -113,7 +113,7 @@
             };
 
             try {
-                const response = await fetch(String(env.PUBLIC_N8N_WEBHOOK_URL), {
+                const response = await fetch(String(env.PUBLIC_N8N_SESSION_CREATE), {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(payload)
